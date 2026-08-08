@@ -10,8 +10,6 @@ const state = {
   directory: [],
   view: "grid", // grid | list
   search: "",
-  branch: "",
-  decade: "",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -161,29 +159,24 @@ async function loadDirectory() {
     return;
   }
   state.directory = data || [];
-  populateBranchFilter();
   renderDirectory();
   const heroCount = $("#heroCount");
   if (heroCount) heroCount.textContent = state.directory.length;
 }
 
-function populateBranchFilter() {
-  const sel = $("#branchFilter");
-  const branches = Array.from(new Set(state.directory.map(p => p.branch).filter(Boolean))).sort();
-  sel.innerHTML = '<option value="">All branches</option>' + branches.map(b => `<option value="${b}">${b}</option>`).join("");
-}
-
 function matchesFilters(p) {
-  const q = state.search.toLowerCase();
-  if (q && !(`${p.full_name} ${p.employer || ""} ${p.branch || ""}`.toLowerCase().includes(q))) return false;
-  if (state.branch && p.branch !== state.branch) return false;
-  if (state.decade) {
-    const decade = state.decade;
-    if (!p.grad_year) return false;
-    const py = Math.floor(p.grad_year / 10) * 10;
-    if (String(py) !== decade) return false;
-  }
-  return true;
+  const q = state.search.trim().toLowerCase();
+  if (!q) return true;
+  const haystack = [
+    p.full_name,
+    p.employer,
+    p.branch,
+    p.degree,
+    p.grad_year,
+    p.residence_area,
+    ...(p.interests || []),
+  ].filter(Boolean).join(" ").toLowerCase();
+  return haystack.includes(q);
 }
 
 function renderDirectory() {
@@ -206,11 +199,22 @@ function avatarHTML(p, sizeClass) {
   return `<div class="${sizeClass}">${initials(p.full_name)}</div>`;
 }
 
+const EMAIL_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m2 7 10 6 10-6"></path></svg>`;
+const PHONE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>`;
+
+function contactIconsHTML(p) {
+  const icons = [];
+  if (p.email_visible && p.email) icons.push(`<span title="Email on file">${EMAIL_ICON}</span>`);
+  if (p.phone_visible && p.phone) icons.push(`<span title="Phone on file">${PHONE_ICON}</span>`);
+  return icons.length ? `<div class="card-contact-icons">${icons.join("")}</div>` : "";
+}
+
 function renderCard(p) {
   const div = document.createElement("div");
   div.className = "card";
   const gradLine = [p.degree, p.branch, p.grad_year ? `'${String(p.grad_year).slice(-2)}` : null].filter(Boolean).join(" · ");
   div.innerHTML = `
+    ${contactIconsHTML(p)}
     ${avatarHTML(p, "avatar")}
     <p class="card-name">${escapeHTML(p.full_name)}${p.is_admin ? '<span class="badge">Admin</span>' : ""}</p>
     <p class="card-meta">${escapeHTML(gradLine)}</p>
@@ -226,8 +230,6 @@ function escapeHTML(s) {
 }
 
 $("#searchInput").addEventListener("input", (e) => { state.search = e.target.value; renderDirectory(); });
-$("#branchFilter").addEventListener("change", (e) => { state.branch = e.target.value; renderDirectory(); });
-$("#decadeFilter").addEventListener("change", (e) => { state.decade = e.target.value; renderDirectory(); });
 $("#gridViewBtn").addEventListener("click", () => setView("grid"));
 $("#listViewBtn").addEventListener("click", () => setView("list"));
 
