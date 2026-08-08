@@ -140,18 +140,30 @@ header.topbar {
   overflow: hidden;
   background: linear-gradient(135deg, var(--accent-dark), var(--accent));
 }
-.hero-img {
+.hero-split {
   position: absolute;
   inset: 0;
-  width: 100%;
+  display: flex;
+  background: linear-gradient(135deg, var(--accent-dark), var(--accent));
+}
+.hero-img {
+  width: 50%;
   height: 100%;
   object-fit: cover;
   object-position: center;
 }
+.hero-split img:first-child {
+  -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 96%);
+  mask-image: linear-gradient(90deg, #000 55%, transparent 96%);
+}
+.hero-split img:last-child {
+  -webkit-mask-image: linear-gradient(270deg, #000 55%, transparent 96%);
+  mask-image: linear-gradient(270deg, #000 55%, transparent 96%);
+}
 .hero-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(10,20,50,0.35) 0%, rgba(8,16,40,0.82) 100%);
+  background: linear-gradient(180deg, rgba(10,20,50,0.12) 0%, rgba(8,16,40,0.42) 65%, rgba(8,16,40,0.82) 100%);
 }
 .hero-content {
   position: relative;
