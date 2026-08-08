@@ -445,6 +445,74 @@ async function loadAnnouncements() {
   }
 }
 
+// ---------- MANAGE ANNOUNCEMENTS (admin) ----------
+
+function announcementViewHTML(a) {
+  return `
+    <p class="card-name">${escapeHTML(a.title)}</p>
+    <p class="card-meta">${escapeHTML(a.body)}</p>
+    <div style="margin-top:8px; display:flex; gap:8px;">
+      <button class="btn" data-action="edit">Edit</button>
+      <button class="btn btn-danger" data-action="delete">Delete</button>
+    </div>
+  `;
+}
+
+function announcementEditHTML(a) {
+  return `
+    <div class="field"><label>Title</label><input type="text" data-f="title" value="${escapeHTML(a.title)}"></div>
+    <div class="field"><label>Message</label><textarea rows="2" data-f="body">${escapeHTML(a.body)}</textarea></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-primary" data-action="save">Save</button>
+      <button class="btn" data-action="cancel">Cancel</button>
+    </div>
+  `;
+}
+
+function wireAnnouncementRow(row, a) {
+  row.innerHTML = announcementViewHTML(a);
+  row.querySelector('[data-action="edit"]').addEventListener("click", () => {
+    row.innerHTML = announcementEditHTML(a);
+    row.querySelector('[data-action="save"]').addEventListener("click", async () => {
+      const title = row.querySelector('[data-f="title"]').value.trim();
+      const body = row.querySelector('[data-f="body"]').value.trim();
+      if (!title || !body) return;
+      const saveBtn = row.querySelector('[data-action="save"]');
+      saveBtn.disabled = true;
+      await supabase.from("announcements").update({ title, body }).eq("id", a.id);
+      a.title = title; a.body = body;
+      wireAnnouncementRow(row, a);
+      await loadAnnouncements();
+    });
+    row.querySelector('[data-action="cancel"]').addEventListener("click", () => wireAnnouncementRow(row, a));
+  });
+  row.querySelector('[data-action="delete"]').addEventListener("click", async () => {
+    if (!confirm(`Delete this announcement?\n\n"${a.title}"`)) return;
+    await supabase.from("announcements").delete().eq("id", a.id);
+    row.remove();
+    await loadAnnouncements();
+  });
+}
+
+async function loadAnnouncementsManageList() {
+  const { data } = await supabase.from("announcements").select("*").order("created_at", { ascending: false });
+  const container = $("#announcementsManageList");
+  if (!container) return;
+  container.innerHTML = "";
+  if (!data || data.length === 0) {
+    container.innerHTML = '<div class="empty-note">No announcements yet.</div>';
+    return;
+  }
+  for (const a of data) {
+    const row = document.createElement("div");
+    row.className = "card";
+    row.style.cursor = "default";
+    row.style.marginTop = "10px";
+    container.appendChild(row);
+    wireAnnouncementRow(row, a);
+  }
+}
+
 // ---------- EVENTS ----------
 
 async function loadEvents() {
@@ -502,6 +570,7 @@ function renderAdminTools() {
   loadPendingMembers();
   loadCommittee();
   setupCommitteeSearch();
+  loadAnnouncementsManageList();
 
   $("#postAnnouncementForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -511,6 +580,7 @@ function renderAdminTools() {
     await supabase.from("announcements").insert({ title, body, created_by: state.myProfile.id });
     $("#annTitle").value = ""; $("#annBody").value = "";
     await loadAnnouncements();
+    await loadAnnouncementsManageList();
   });
 
   $("#postEventForm").addEventListener("submit", async (e) => {
