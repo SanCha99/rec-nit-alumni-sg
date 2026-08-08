@@ -201,11 +201,20 @@ function avatarHTML(p, sizeClass) {
 
 const EMAIL_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m2 7 10 6 10-6"></path></svg>`;
 const PHONE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>`;
+const LINKEDIN_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`;
+
+function normalizeUrl(url) {
+  if (!url) return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
 
 function contactIconsHTML(p) {
   const icons = [];
   if (p.email) icons.push(`<span title="Email on file">${EMAIL_ICON}</span>`);
   if (p.phone) icons.push(`<span title="Phone on file">${PHONE_ICON}</span>`);
+  if (p.linkedin_url && p.linkedin_url.trim()) icons.push(`<span title="LinkedIn profile">${LINKEDIN_ICON}</span>`);
   return icons.length ? `<div class="card-contact-icons">${icons.join("")}</div>` : "";
 }
 
@@ -258,9 +267,9 @@ function openProfileModal(p) {
         <div class="detail-row"><span class="lbl">Degree</span><span>${escapeHTML(gradLine) || "—"}</span></div>
         ${p.employer ? `<div class="detail-row"><span class="lbl">Currently</span><span>${escapeHTML(p.employer)}</span></div>` : ""}
         ${p.residence_area ? `<div class="detail-row"><span class="lbl">Singapore</span><span>${escapeHTML(p.residence_area)}</span></div>` : ""}
-        ${p.email_visible && p.email ? `<div class="detail-row"><span class="lbl">Email</span><span>${escapeHTML(p.email)}</span></div>` : ""}
-        ${p.phone_visible && p.phone ? `<div class="detail-row"><span class="lbl">Phone</span><span>${escapeHTML(p.phone)}</span></div>` : ""}
-        ${p.linkedin_url ? `<div class="detail-row"><span class="lbl">LinkedIn</span><a href="${escapeHTML(p.linkedin_url)}" target="_blank" rel="noopener">View profile</a></div>` : ""}
+        ${p.email ? `<div class="detail-row"><span class="lbl">Email</span><span>${escapeHTML(p.email)}</span></div>` : ""}
+        ${p.phone ? `<div class="detail-row"><span class="lbl">Phone</span><span>${escapeHTML(p.phone)}</span></div>` : ""}
+        ${p.linkedin_url && p.linkedin_url.trim() ? `<div class="detail-row"><span class="lbl">LinkedIn</span><a href="${escapeHTML(normalizeUrl(p.linkedin_url))}" target="_blank" rel="noopener">View profile</a></div>` : ""}
         ${p.bio ? `<div class="detail-row"><span class="lbl">About</span><span>${escapeHTML(p.bio)}</span></div>` : ""}
         ${interests ? `<div style="margin-top:10px">${interests}</div>` : ""}
         <div style="margin-top:20px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -313,8 +322,7 @@ function openEditModal() {
             <div class="field"><label>Email</label><input id="f_email" value="${escapeHTML(p.email || "")}"></div>
             <div class="field"><label>Phone</label><input id="f_phone" value="${escapeHTML(p.phone || "")}"></div>
           </div>
-          <label class="pill-check"><input type="checkbox" id="f_email_visible" ${p.email_visible ? "checked" : ""}> Show email to other alumni</label>
-          <label class="pill-check"><input type="checkbox" id="f_phone_visible" ${p.phone_visible ? "checked" : ""}> Show phone to other alumni</label>
+          <p class="auth-hint">Email and phone are shown to signed-in alumni when they open your profile card.</p>
           <div id="editMsg" class="auth-msg hidden"></div>
           <div style="margin-top:18px; display:flex; gap:8px;">
             <button type="submit" class="btn btn-primary">Save changes</button>
@@ -409,8 +417,6 @@ async function saveMyProfile(e) {
     bio: $("#f_bio").value.trim() || null,
     email: $("#f_email").value.trim() || null,
     phone: $("#f_phone").value.trim() || null,
-    email_visible: $("#f_email_visible").checked,
-    phone_visible: $("#f_phone_visible").checked,
     photo_url,
   };
 
