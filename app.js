@@ -163,6 +163,8 @@ async function loadDirectory() {
   state.directory = data || [];
   populateBranchFilter();
   renderDirectory();
+  const heroCount = $("#heroCount");
+  if (heroCount) heroCount.textContent = state.directory.length;
 }
 
 function populateBranchFilter() {
