@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REC / NIT Warangal Alumni — Singapore</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">RN</div>
+      <div>
+        <div id="assocName">REC / NIT Warangal Alumni — Singapore</div>
+        <div class="brand-sub">Regional Engineering College &rarr; National Institute of Technology, Warangal</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn hidden" id="myProfileBtn">My profile</button>
+      <button class="btn hidden" id="logoutBtn">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<div class="announce-bar hidden" id="announceBar">
+  <div class="container" id="announceItems"></div>
+</div>
+
+<!-- AUTH SCREEN -->
+<div id="authScreen">
+  <div class="auth-wrap">
+    <div class="auth-tabs">
+      <button id="tabLogin" class="active">Sign in</button>
+      <button id="tabSignup">Join / claim profile</button>
+    </div>
+
+    <form id="loginForm">
+      <h2>Welcome back</h2>
+      <div class="field">
+        <label>Email or phone</label>
+        <input id="loginIdentifier" required placeholder="name@email.com or 8123 4567">
+      </div>
+      <div class="field">
+        <label>Password / PIN</label>
+        <input id="loginPassword" type="password" required minlength="6">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Sign in</button>
+    </form>
+
+    <form id="signupForm" class="hidden">
+      <h2>Join the directory</h2>
+      <div class="field">
+        <label>Full name</label>
+        <input id="signupName" required placeholder="As you'd like it shown">
+      </div>
+      <div class="field">
+        <label>Email or phone</label>
+        <input id="signupIdentifier" required placeholder="name@email.com or 8123 4567">
+      </div>
+      <div class="field">
+        <label>Choose a password / PIN (min 6 characters)</label>
+        <input id="signupPassword" type="password" required minlength="6">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Create account</button>
+      <p class="auth-hint">If your name is already in our records, we'll link this login to your existing profile automatically. Otherwise an admin will review your sign-up.</p>
+    </form>
+
+    <div id="authMsg" class="auth-msg hidden"></div>
+  </div>
+</div>
+
+<!-- APP SCREEN -->
+<div id="appScreen" class="hidden">
+  <div class="container">
+
+    <div class="toolbar">
+      <input type="search" id="searchInput" placeholder="Search name or company...">
+      <select id="branchFilter"><option value="">All branches</option></select>
+      <select id="decadeFilter">
+        <option value="">All years</option>
+        <option value="1970">1970s</option>
+        <option value="1980">1980s</option>
+        <option value="1990">1990s</option>
+        <option value="2000">2000s</option>
+        <option value="2010">2010s</option>
+        <option value="2020">2020s</option>
+      </select>
+      <div class="view-toggle">
+        <button id="gridViewBtn" class="active">Cards</button>
+        <button id="listViewBtn">List</button>
+      </div>
+    </div>
+    <div class="result-count" id="resultCount"></div>
+    <div class="directory grid-view" id="directory"></div>
+
+    <div class="section">
+      <h3>Events &amp; get-togethers</h3>
+      <div id="eventsList"></div>
+    </div>
+
+    <div class="section hidden" id="adminPanel">
+      <h3>Committee tools</h3>
+
+      <div class="card" style="cursor:default; margin-bottom:14px;">
+        <p class="card-name">Post an announcement</p>
+        <form id="postAnnouncementForm" style="margin-top:10px;">
+          <div class="field"><input id="annTitle" placeholder="Title" required></div>
+          <div class="field"><textarea id="annBody" rows="2" placeholder="Message" required></textarea></div>
+          <button class="btn btn-primary" type="submit">Post</button>
+        </form>
+      </div>
+
+      <div class="card" style="cursor:default; margin-bottom:14px;">
+        <p class="card-name">Add an event</p>
+        <form id="postEventForm" style="margin-top:10px;">
+          <div class="row-2">
+            <div class="field"><input id="evTitle" placeholder="Event title" required></div>
+            <div class="field"><input id="evDate" type="date"></div>
+          </div>
+          <div class="field"><textarea id="evDesc" rows="2" placeholder="Description"></textarea></div>
+          <button class="btn btn-primary" type="submit">Add event</button>
+        </form>
+      </div>
+
+      <div>
+        <p class="card-name" style="margin-bottom:10px;">Pending sign-ups</p>
+        <div id="pendingList"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+
+<footer class="site-footer">
+  <span id="assocNameFooter">REC / NIT Warangal Alumni — Singapore</span> · built with care for the batch of forever
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

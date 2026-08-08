@@ -1,0 +1,517 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SIGNUP_FUNCTION_URL, ASSOCIATION_NAME } from "./config.js";
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const state = {
+  session: null,
+  myProfile: null,
+  admins: [],
+  directory: [],
+  view: "grid", // grid | list
+  search: "",
+  branch: "",
+  decade: "",
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function initials(name) {
+  if (!name) return "?";
+  return name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || "").join("");
+}
+
+function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+function normalizePhone(raw) {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length === 8) digits = "65" + digits;
+  digits = digits.replace(/^0+/, "");
+  return digits;
+}
+function authEmailForIdentifier(identifier) {
+  const id = identifier.trim();
+  if (isEmail(id)) return id.toLowerCase();
+  const digits = normalizePhone(id);
+  return `p${digits}@phone.alumni.local`;
+}
+
+// ---------- AUTH ----------
+
+function setAuthMsg(msg, type) {
+  const el = $("#authMsg");
+  el.textContent = msg;
+  el.className = "auth-msg" + (type ? " " + type : "");
+  el.classList.toggle("hidden", !msg);
+}
+
+$("#tabLogin").addEventListener("click", () => switchAuthTab("login"));
+$("#tabSignup").addEventListener("click", () => switchAuthTab("signup"));
+
+function switchAuthTab(tab) {
+  $("#tabLogin").classList.toggle("active", tab === "login");
+  $("#tabSignup").classList.toggle("active", tab === "signup");
+  $("#loginForm").classList.toggle("hidden", tab !== "login");
+  $("#signupForm").classList.toggle("hidden", tab !== "signup");
+  setAuthMsg("");
+}
+
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setAuthMsg("");
+  const identifier = $("#loginIdentifier").value.trim();
+  const password = $("#loginPassword").value;
+  const email = authEmailForIdentifier(identifier);
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    setAuthMsg("Couldn't sign in. Check your email/phone and password.", "error");
+    return;
+  }
+  await onAuthed();
+});
+
+$("#signupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setAuthMsg("");
+  const identifier = $("#signupIdentifier").value.trim();
+  const password = $("#signupPassword").value;
+  const fullName = $("#signupName").value.trim();
+  if (!identifier || !password || !fullName) {
+    setAuthMsg("Please fill in all fields.", "error");
+    return;
+  }
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    const resp = await fetch(SIGNUP_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, password, full_name: fullName }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setAuthMsg(data.error || "Sign up failed.", "error");
+      btn.disabled = false;
+      return;
+    }
+    const email = data.auth_email;
+    const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+    if (signInErr) {
+      setAuthMsg("Account created — please sign in.", "success");
+      switchAuthTab("login");
+      btn.disabled = false;
+      return;
+    }
+    if (!data.matched) {
+      setAuthMsg("Welcome! Your account is pending review by an admin before your profile appears in the directory.", "success");
+    }
+    await onAuthed();
+  } catch (err) {
+    setAuthMsg("Something went wrong. Please try again.", "error");
+  }
+  btn.disabled = false;
+});
+
+$("#logoutBtn").addEventListener("click", async () => {
+  await supabase.auth.signOut();
+  location.reload();
+});
+
+async function onAuthed() {
+  const { data: { session } } = await supabase.auth.getSession();
+  state.session = session;
+  if (!session) return;
+
+  $("#authScreen").classList.add("hidden");
+  $("#appScreen").classList.remove("hidden");
+  $("#logoutBtn").classList.remove("hidden");
+
+  await loadMyProfile();
+  await Promise.all([loadDirectory(), loadAdmins(), loadAnnouncements(), loadEvents()]);
+  renderMyProfileButton();
+  renderAdminTools();
+}
+
+async function loadMyProfile() {
+  const { data } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("auth_user_id", state.session.user.id)
+    .maybeSingle();
+  state.myProfile = data;
+}
+
+async function loadAdmins() {
+  const { data } = await supabase.from("profiles").select("full_name, email").eq("is_admin", true);
+  state.admins = data || [];
+  const banner = $("#adminContactList");
+  if (banner) banner.textContent = (data || []).map(a => a.full_name).join(", ");
+}
+
+// ---------- DIRECTORY ----------
+
+async function loadDirectory() {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .in("claim_status", ["unclaimed", "claimed"])
+    .order("full_name");
+  if (error) {
+    console.error(error);
+    return;
+  }
+  state.directory = data || [];
+  populateBranchFilter();
+  renderDirectory();
+}
+
+function populateBranchFilter() {
+  const sel = $("#branchFilter");
+  const branches = Array.from(new Set(state.directory.map(p => p.branch).filter(Boolean))).sort();
+  sel.innerHTML = '<option value="">All branches</option>' + branches.map(b => `<option value="${b}">${b}</option>`).join("");
+}
+
+function matchesFilters(p) {
+  const q = state.search.toLowerCase();
+  if (q && !(`${p.full_name} ${p.employer || ""} ${p.branch || ""}`.toLowerCase().includes(q))) return false;
+  if (state.branch && p.branch !== state.branch) return false;
+  if (state.decade) {
+    const decade = state.decade;
+    if (!p.grad_year) return false;
+    const py = Math.floor(p.grad_year / 10) * 10;
+    if (String(py) !== decade) return false;
+  }
+  return true;
+}
+
+function renderDirectory() {
+  const list = state.directory.filter(matchesFilters);
+  $("#resultCount").textContent = `${list.length} alumni`;
+  const container = $("#directory");
+  container.className = "directory " + (state.view === "grid" ? "grid-view" : "list-view");
+  container.innerHTML = "";
+  if (list.length === 0) {
+    container.innerHTML = '<div class="empty-note">No matches. Try a different search or filter.</div>';
+    return;
+  }
+  for (const p of list) {
+    container.appendChild(renderCard(p));
+  }
+}
+
+function avatarHTML(p, sizeClass) {
+  if (p.photo_url) return `<div class="${sizeClass}"><img src="${p.photo_url}" alt=""></div>`;
+  return `<div class="${sizeClass}">${initials(p.full_name)}</div>`;
+}
+
+function renderCard(p) {
+  const div = document.createElement("div");
+  div.className = "card";
+  const gradLine = [p.degree, p.branch, p.grad_year ? `'${String(p.grad_year).slice(-2)}` : null].filter(Boolean).join(" · ");
+  div.innerHTML = `
+    ${avatarHTML(p, "avatar")}
+    <p class="card-name">${escapeHTML(p.full_name)}${p.is_admin ? '<span class="badge">Admin</span>' : ""}</p>
+    <p class="card-meta">${escapeHTML(gradLine)}</p>
+    ${p.employer ? `<p class="card-employer">${escapeHTML(p.employer)}</p>` : ""}
+  `;
+  div.addEventListener("click", () => openProfileModal(p));
+  return div;
+}
+
+function escapeHTML(s) {
+  if (s == null) return "";
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+$("#searchInput").addEventListener("input", (e) => { state.search = e.target.value; renderDirectory(); });
+$("#branchFilter").addEventListener("change", (e) => { state.branch = e.target.value; renderDirectory(); });
+$("#decadeFilter").addEventListener("change", (e) => { state.decade = e.target.value; renderDirectory(); });
+$("#gridViewBtn").addEventListener("click", () => setView("grid"));
+$("#listViewBtn").addEventListener("click", () => setView("list"));
+
+function setView(v) {
+  state.view = v;
+  $("#gridViewBtn").classList.toggle("active", v === "grid");
+  $("#listViewBtn").classList.toggle("active", v === "list");
+  renderDirectory();
+}
+
+// ---------- PROFILE MODAL ----------
+
+function openProfileModal(p) {
+  const isMe = state.myProfile && p.id === state.myProfile.id;
+  const gradLine = [p.degree, p.branch, p.grad_year].filter(Boolean).join(" · ");
+  const interests = (p.interests || []).map(i => `<span class="tag">${escapeHTML(i)}</span>`).join("");
+  const contactSubject = encodeURIComponent(`REC/NIT Alumni SG — message via directory`);
+  const adminEmails = state.admins.map(a => a.email).filter(Boolean).join(",");
+
+  $("#modalRoot").innerHTML = `
+    <div class="modal-backdrop" id="backdrop">
+      <div class="modal">
+        <button class="btn btn-ghost modal-close" id="closeModal">Close</button>
+        ${avatarHTML(p, "avatar-lg")}
+        <h2>${escapeHTML(p.full_name)}${p.is_admin ? '<span class="badge">Admin</span>' : ""}</h2>
+        <div class="detail-row"><span class="lbl">Degree</span><span>${escapeHTML(gradLine) || "—"}</span></div>
+        ${p.employer ? `<div class="detail-row"><span class="lbl">Currently</span><span>${escapeHTML(p.employer)}</span></div>` : ""}
+        ${p.residence_area ? `<div class="detail-row"><span class="lbl">Singapore</span><span>${escapeHTML(p.residence_area)}</span></div>` : ""}
+        ${p.email_visible && p.email ? `<div class="detail-row"><span class="lbl">Email</span><span>${escapeHTML(p.email)}</span></div>` : ""}
+        ${p.phone_visible && p.phone ? `<div class="detail-row"><span class="lbl">Phone</span><span>${escapeHTML(p.phone)}</span></div>` : ""}
+        ${p.linkedin_url ? `<div class="detail-row"><span class="lbl">LinkedIn</span><a href="${escapeHTML(p.linkedin_url)}" target="_blank" rel="noopener">View profile</a></div>` : ""}
+        ${p.bio ? `<div class="detail-row"><span class="lbl">About</span><span>${escapeHTML(p.bio)}</span></div>` : ""}
+        ${interests ? `<div style="margin-top:10px">${interests}</div>` : ""}
+        <div style="margin-top:20px; display:flex; gap:8px; flex-wrap:wrap;">
+          ${isMe ? '<button class="btn btn-primary" id="editMyProfileBtn">Edit my profile</button>' :
+            `<a class="btn" href="mailto:${adminEmails}?subject=${contactSubject}&body=${encodeURIComponent('Hi, I would like to get in touch with ' + p.full_name + ' from the alumni directory.')}">Contact via committee</a>`}
+        </div>
+      </div>
+    </div>
+  `;
+  $("#closeModal").addEventListener("click", closeModal);
+  $("#backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") closeModal(); });
+  if (isMe) $("#editMyProfileBtn")?.addEventListener("click", () => { closeModal(); openEditModal(); });
+}
+
+function closeModal() { $("#modalRoot").innerHTML = ""; }
+
+function renderMyProfileButton() {
+  const btn = $("#myProfileBtn");
+  btn.classList.remove("hidden");
+  btn.addEventListener("click", () => openEditModal());
+}
+
+// ---------- EDIT MY PROFILE ----------
+
+function openEditModal() {
+  const p = state.myProfile || {};
+  $("#modalRoot").innerHTML = `
+    <div class="modal-backdrop" id="backdrop">
+      <div class="modal">
+        <button class="btn btn-ghost modal-close" id="closeModal">Close</button>
+        <h2>Edit my profile</h2>
+        <form id="editForm">
+          <div class="field">
+            <label>Photo</label>
+            ${avatarHTML(p, "avatar-lg")}
+            <input type="file" id="photoInput" accept="image/*">
+          </div>
+          <div class="field"><label>Full name</label><input id="f_full_name" value="${escapeHTML(p.full_name || "")}" required></div>
+          <div class="row-2">
+            <div class="field"><label>Degree</label><input id="f_degree" value="${escapeHTML(p.degree || "")}" placeholder="B.Tech, M.Tech, MCA..."></div>
+            <div class="field"><label>Branch / Major</label><input id="f_branch" value="${escapeHTML(p.branch || "")}" placeholder="Mechanical, ECE..."></div>
+          </div>
+          <div class="field"><label>Year of graduation</label><input id="f_grad_year" type="number" min="1959" max="2030" value="${p.grad_year || ""}"></div>
+          <div class="field"><label>Current employer / role</label><input id="f_employer" value="${escapeHTML(p.employer || "")}" placeholder="e.g. Senior Engineer, Keppel"></div>
+          <div class="field"><label>Areas of interest</label><input id="f_interests" value="${escapeHTML((p.interests || []).join(", "))}" placeholder="Comma separated: sports, movies, travel"></div>
+          <div class="field"><label>Residence area in Singapore</label><input id="f_residence" value="${escapeHTML(p.residence_area || "")}"></div>
+          <div class="field"><label>LinkedIn URL</label><input id="f_linkedin" value="${escapeHTML(p.linkedin_url || "")}"></div>
+          <div class="field"><label>About / memories</label><textarea id="f_bio" rows="3">${escapeHTML(p.bio || "")}</textarea></div>
+          <div class="row-2">
+            <div class="field"><label>Email</label><input id="f_email" value="${escapeHTML(p.email || "")}"></div>
+            <div class="field"><label>Phone</label><input id="f_phone" value="${escapeHTML(p.phone || "")}"></div>
+          </div>
+          <label class="pill-check"><input type="checkbox" id="f_email_visible" ${p.email_visible ? "checked" : ""}> Show email to other alumni</label>
+          <label class="pill-check"><input type="checkbox" id="f_phone_visible" ${p.phone_visible ? "checked" : ""}> Show phone to other alumni</label>
+          <div id="editMsg" class="auth-msg hidden"></div>
+          <div style="margin-top:18px; display:flex; gap:8px;">
+            <button type="submit" class="btn btn-primary">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+  $("#closeModal").addEventListener("click", closeModal);
+  $("#backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") closeModal(); });
+  $("#editForm").addEventListener("submit", saveMyProfile);
+}
+
+async function saveMyProfile(e) {
+  e.preventDefault();
+  const msg = $("#editMsg");
+  msg.classList.add("hidden");
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+
+  let photo_url = state.myProfile?.photo_url || null;
+  const file = $("#photoInput").files[0];
+  if (file) {
+    const path = `${state.session.user.id}/${Date.now()}-${file.name}`;
+    const { error: upErr } = await supabase.storage.from("profile-photos").upload(path, file, { upsert: true });
+    if (upErr) {
+      msg.textContent = "Photo upload failed: " + upErr.message;
+      msg.className = "auth-msg error";
+      btn.disabled = false;
+      return;
+    }
+    const { data: pub } = supabase.storage.from("profile-photos").getPublicUrl(path);
+    photo_url = pub.publicUrl;
+  }
+
+  const payload = {
+    full_name: $("#f_full_name").value.trim(),
+    degree: $("#f_degree").value.trim() || null,
+    branch: $("#f_branch").value.trim() || null,
+    grad_year: $("#f_grad_year").value ? parseInt($("#f_grad_year").value) : null,
+    employer: $("#f_employer").value.trim() || null,
+    interests: $("#f_interests").value.split(",").map(s => s.trim()).filter(Boolean),
+    residence_area: $("#f_residence").value.trim() || null,
+    linkedin_url: $("#f_linkedin").value.trim() || null,
+    bio: $("#f_bio").value.trim() || null,
+    email: $("#f_email").value.trim() || null,
+    phone: $("#f_phone").value.trim() || null,
+    email_visible: $("#f_email_visible").checked,
+    phone_visible: $("#f_phone_visible").checked,
+    photo_url,
+  };
+
+  const { error } = await supabase.from("profiles").update(payload).eq("auth_user_id", state.session.user.id);
+  if (error) {
+    msg.textContent = "Couldn't save: " + error.message;
+    msg.className = "auth-msg error";
+    btn.disabled = false;
+    return;
+  }
+  await loadMyProfile();
+  await loadDirectory();
+  closeModal();
+}
+
+// ---------- ANNOUNCEMENTS ----------
+
+async function loadAnnouncements() {
+  const { data } = await supabase.from("announcements").select("*").order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(8);
+  const bar = $("#announceBar");
+  const wrap = $("#announceItems");
+  if (!data || data.length === 0) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  wrap.innerHTML = data.map(a => `<span class="announce-pill"><strong>${escapeHTML(a.title)}</strong> — ${escapeHTML(a.body)}</span>`).join("");
+}
+
+// ---------- EVENTS ----------
+
+async function loadEvents() {
+  const { data: events } = await supabase.from("events").select("*").order("event_date", { ascending: false }).limit(6);
+  const container = $("#eventsList");
+  if (!events || events.length === 0) {
+    container.innerHTML = '<div class="empty-note">No events yet. Check back after the next meetup!</div>';
+    return;
+  }
+  container.innerHTML = "";
+  for (const ev of events) {
+    const { data: photos } = await supabase.from("event_photos").select("*").eq("event_id", ev.id).limit(6);
+    const div = document.createElement("div");
+    div.className = "card";
+    div.style.cursor = "default";
+    div.innerHTML = `
+      <p class="card-name">${escapeHTML(ev.title)}</p>
+      <p class="card-meta">${ev.event_date || ""}</p>
+      ${ev.description ? `<p class="card-employer">${escapeHTML(ev.description)}</p>` : ""}
+      <div class="photo-grid" style="margin-top:10px;">
+        ${(photos || []).map(ph => `<img src="${ph.photo_url}" alt="">`).join("")}
+      </div>
+      <div style="margin-top:10px;">
+        <input type="file" accept="image/*" id="evphoto_${ev.id}">
+        <button class="btn" data-ev="${ev.id}" id="evupload_${ev.id}">Add a photo</button>
+      </div>
+    `;
+    container.appendChild(div);
+    div.querySelector(`#evupload_${ev.id}`).addEventListener("click", () => uploadEventPhoto(ev.id));
+  }
+}
+
+async function uploadEventPhoto(eventId) {
+  const input = $(`#evphoto_${eventId}`);
+  const file = input.files[0];
+  if (!file) return;
+  const path = `${eventId}/${Date.now()}-${file.name}`;
+  const { error: upErr } = await supabase.storage.from("event-photos").upload(path, file);
+  if (upErr) { alert("Upload failed: " + upErr.message); return; }
+  const { data: pub } = supabase.storage.from("event-photos").getPublicUrl(path);
+  await supabase.from("event_photos").insert({
+    event_id: eventId,
+    photo_url: pub.publicUrl,
+    uploaded_by: state.myProfile?.id || null,
+  });
+  await loadEvents();
+}
+
+// ---------- ADMIN TOOLS ----------
+
+function renderAdminTools() {
+  const panel = $("#adminPanel");
+  if (!state.myProfile?.is_admin) { panel.classList.add("hidden"); return; }
+  panel.classList.remove("hidden");
+  loadPendingMembers();
+
+  $("#postAnnouncementForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("#annTitle").value.trim();
+    const body = $("#annBody").value.trim();
+    if (!title || !body) return;
+    await supabase.from("announcements").insert({ title, body, created_by: state.myProfile.id });
+    $("#annTitle").value = ""; $("#annBody").value = "";
+    await loadAnnouncements();
+  });
+
+  $("#postEventForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("#evTitle").value.trim();
+    const date = $("#evDate").value;
+    const desc = $("#evDesc").value.trim();
+    if (!title) return;
+    await supabase.from("events").insert({ title, event_date: date || null, description: desc || null, created_by: state.myProfile.id });
+    $("#evTitle").value = ""; $("#evDate").value = ""; $("#evDesc").value = "";
+    await loadEvents();
+  });
+}
+
+async function loadPendingMembers() {
+  const { data } = await supabase.from("profiles").select("*").eq("claim_status", "pending_new");
+  const list = $("#pendingList");
+  if (!data || data.length === 0) {
+    list.innerHTML = '<div class="empty-note">No pending sign-ups.</div>';
+    return;
+  }
+  list.innerHTML = "";
+  for (const p of data) {
+    const row = document.createElement("div");
+    row.className = "card";
+    row.style.cursor = "default";
+    row.innerHTML = `
+      <p class="card-name">${escapeHTML(p.full_name)}</p>
+      <p class="card-meta">${escapeHTML(p.email || p.phone || "")}</p>
+      <div style="margin-top:8px; display:flex; gap:8px;">
+        <button class="btn btn-primary" data-id="${p.id}" data-action="approve">Approve</button>
+        <button class="btn btn-danger" data-id="${p.id}" data-action="reject">Reject</button>
+      </div>
+    `;
+    list.appendChild(row);
+  }
+  list.querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.id;
+      if (btn.dataset.action === "approve") {
+        await supabase.from("profiles").update({ claim_status: "claimed" }).eq("id", id);
+      } else {
+        await supabase.from("profiles").delete().eq("id", id);
+      }
+      await loadPendingMembers();
+      await loadDirectory();
+    });
+  });
+}
+
+// ---------- INIT ----------
+
+$("#assocName").textContent = ASSOCIATION_NAME;
+$("#assocNameFooter").textContent = ASSOCIATION_NAME;
+
+(async function init() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) {
+    await onAuthed();
+  }
+})();
+
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_OUT") location.reload();
+});
