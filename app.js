@@ -204,8 +204,8 @@ const PHONE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" 
 
 function contactIconsHTML(p) {
   const icons = [];
-  if (p.email_visible && p.email) icons.push(`<span title="Email on file">${EMAIL_ICON}</span>`);
-  if (p.phone_visible && p.phone) icons.push(`<span title="Phone on file">${PHONE_ICON}</span>`);
+  if (p.email) icons.push(`<span title="Email on file">${EMAIL_ICON}</span>`);
+  if (p.phone) icons.push(`<span title="Phone on file">${PHONE_ICON}</span>`);
   return icons.length ? `<div class="card-contact-icons">${icons.join("")}</div>` : "";
 }
 
