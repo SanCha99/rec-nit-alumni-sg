@@ -649,8 +649,24 @@ function setupCommitteeSearch() {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.add;
         const title = $(`#newrole_${id}`).value.trim() || "Admin";
+        btn.disabled = true;
         await supabase.from("profiles").update({ is_admin: true }).eq("id", id);
         await supabase.from("office_bearers").insert({ profile_id: id, role_title: title, term_start: new Date().toISOString().slice(0, 10), display_order: 0 });
+
+        const { data: prov, error: provErr } = await supabase.functions.invoke("admin-provision-login", { body: { profile_id: id } });
+        if (provErr) {
+          let msg = provErr.message;
+          try {
+            if (provErr.context) {
+              const j = await provErr.context.json();
+              if (j?.error) msg = j.error;
+            }
+          } catch (_) { /* ignore */ }
+          alert("Made admin, but couldn't prepare the welcome email: " + msg);
+        } else {
+          openAdminWelcomeEmail(prov, title);
+        }
+
         input.value = "";
         results.innerHTML = "";
         await loadCommittee();
@@ -658,6 +674,35 @@ function setupCommitteeSearch() {
       });
     });
   });
+}
+
+function openAdminWelcomeEmail(result, roleTitle) {
+  const siteUrl = window.location.origin + window.location.pathname;
+  const subject = "You're now an admin — NITW Alumni Singapore Chapter";
+  let body;
+  if (result.provisioned) {
+    body = `Hi ${result.full_name},\n\n` +
+      `You've been made an admin (${roleTitle}) of the NITW Alumni Singapore Chapter directory.\n\n` +
+      `Site: ${siteUrl}\n` +
+      `Your login: ${result.login_identifier}\n` +
+      `Temporary password: ${result.default_password}\n\n` +
+      `Please sign in and change your password right away:\n` +
+      `1. Go to the site and sign in with the login and password above.\n` +
+      `2. Click "My profile" (top right).\n` +
+      `3. Scroll to "Change password" and set your own.\n\n` +
+      `Thanks for helping run things!`;
+  } else {
+    body = `Hi ${result.full_name},\n\n` +
+      `You've been made an admin (${roleTitle}) of the NITW Alumni Singapore Chapter directory.\n\n` +
+      `Site: ${siteUrl}\n` +
+      `Sign in with your existing account to access the committee tools.\n\n` +
+      `Thanks for helping run things!`;
+  }
+  if (result.email) {
+    window.location.href = `mailto:${encodeURIComponent(result.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  } else {
+    alert(`${result.full_name} has no email on file. Share this with them directly (e.g. WhatsApp):\n\n${body}`);
+  }
 }
 
 // ---------- PASSWORD PEEK (delegated, works for any .pw-toggle button added later) ----------
