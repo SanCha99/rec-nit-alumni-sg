@@ -104,6 +104,16 @@
       <h3>Committee tools</h3>
 
       <div class="card" style="cursor:default; margin-bottom:14px;">
+        <p class="card-name">Manage committee</p>
+        <div id="committeeCurrentList" style="margin-top:10px;"></div>
+        <div class="field" style="margin-top:14px;">
+          <label>Add an admin — search alumni by name</label>
+          <input type="text" id="committeeSearch" placeholder="Start typing a name...">
+        </div>
+        <div id="committeeSearchResults"></div>
+      </div>
+
+      <div class="card" style="cursor:default; margin-bottom:14px;">
         <p class="card-name">Post an announcement</p>
         <form id="postAnnouncementForm" style="margin-top:10px;">
           <div class="field"><input id="annTitle" placeholder="Title" required></div>

@@ -316,12 +316,55 @@ function openEditModal() {
             <button type="submit" class="btn btn-primary">Save changes</button>
           </div>
         </form>
+
+        <div style="margin-top:24px; border-top:1px solid var(--border); padding-top:18px;">
+          <h3 style="font-size:14px; margin-bottom:10px;">Change password</h3>
+          <form id="passwordForm">
+            <div class="row-2">
+              <div class="field"><label>New password / PIN</label><input id="pw_new" type="password" minlength="6" required></div>
+              <div class="field"><label>Confirm</label><input id="pw_confirm" type="password" minlength="6" required></div>
+            </div>
+            <div id="pwMsg" class="auth-msg hidden"></div>
+            <button type="submit" class="btn">Update password</button>
+          </form>
+        </div>
       </div>
     </div>
   `;
   $("#closeModal").addEventListener("click", closeModal);
   $("#backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") closeModal(); });
   $("#editForm").addEventListener("submit", saveMyProfile);
+  $("#passwordForm").addEventListener("submit", changePassword);
+}
+
+async function changePassword(e) {
+  e.preventDefault();
+  const msg = $("#pwMsg");
+  msg.classList.add("hidden");
+  const pw1 = $("#pw_new").value;
+  const pw2 = $("#pw_confirm").value;
+  if (pw1.length < 6) {
+    msg.textContent = "Password must be at least 6 characters.";
+    msg.className = "auth-msg error";
+    return;
+  }
+  if (pw1 !== pw2) {
+    msg.textContent = "Passwords don't match.";
+    msg.className = "auth-msg error";
+    return;
+  }
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  const { error } = await supabase.auth.updateUser({ password: pw1 });
+  btn.disabled = false;
+  if (error) {
+    msg.textContent = "Couldn't update: " + error.message;
+    msg.className = "auth-msg error";
+    return;
+  }
+  msg.textContent = "Password updated.";
+  msg.className = "auth-msg success";
+  e.target.reset();
 }
 
 async function saveMyProfile(e) {
@@ -441,6 +484,8 @@ function renderAdminTools() {
   if (!state.myProfile?.is_admin) { panel.classList.add("hidden"); return; }
   panel.classList.remove("hidden");
   loadPendingMembers();
+  loadCommittee();
+  setupCommitteeSearch();
 
   $("#postAnnouncementForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -496,6 +541,107 @@ async function loadPendingMembers() {
       }
       await loadPendingMembers();
       await loadDirectory();
+    });
+  });
+}
+
+// ---------- COMMITTEE MANAGEMENT ----------
+
+async function loadCommittee() {
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, full_name, office_bearers(id, role_title)")
+    .eq("is_admin", true)
+    .order("full_name");
+  const list = $("#committeeCurrentList");
+  if (!data || data.length === 0) {
+    list.innerHTML = '<div class="empty-note">No admins yet.</div>';
+    return;
+  }
+  list.innerHTML = "";
+  for (const p of data) {
+    const ob = (p.office_bearers && p.office_bearers[0]) || null;
+    const row = document.createElement("div");
+    row.className = "card";
+    row.style.cursor = "default";
+    row.innerHTML = `
+      <p class="card-name">${escapeHTML(p.full_name)}</p>
+      <div class="row-2" style="margin-top:8px; align-items:end;">
+        <div class="field" style="margin-bottom:0;">
+          <label>Role title</label>
+          <input type="text" value="${escapeHTML(ob?.role_title || "Admin")}" data-role-input="${p.id}" placeholder="e.g. President">
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" data-action="save-role" data-id="${p.id}" data-ob="${ob?.id || ""}">Save title</button>
+          <button class="btn btn-danger" data-action="remove-admin" data-id="${p.id}" data-ob="${ob?.id || ""}">Remove</button>
+        </div>
+      </div>
+    `;
+    list.appendChild(row);
+  }
+  list.querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const profileId = btn.dataset.id;
+      const obId = btn.dataset.ob;
+      if (btn.dataset.action === "save-role") {
+        const input = list.querySelector(`[data-role-input="${profileId}"]`);
+        const title = input.value.trim() || "Admin";
+        if (obId) {
+          await supabase.from("office_bearers").update({ role_title: title }).eq("id", obId);
+        } else {
+          await supabase.from("office_bearers").insert({ profile_id: profileId, role_title: title, term_start: new Date().toISOString().slice(0, 10), display_order: 0 });
+        }
+        await loadCommittee();
+      } else if (btn.dataset.action === "remove-admin") {
+        if (profileId === state.myProfile.id) {
+          alert("You can't remove your own admin access from here — ask another admin.");
+          return;
+        }
+        await supabase.from("profiles").update({ is_admin: false }).eq("id", profileId);
+        if (obId) await supabase.from("office_bearers").delete().eq("id", obId);
+        await loadCommittee();
+        await loadDirectory();
+      }
+    });
+  });
+}
+
+function setupCommitteeSearch() {
+  const input = $("#committeeSearch");
+  const results = $("#committeeSearchResults");
+  input.value = "";
+  results.innerHTML = "";
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    results.innerHTML = "";
+    if (!q) return;
+    const matches = state.directory.filter(p => !p.is_admin && p.full_name.toLowerCase().includes(q)).slice(0, 8);
+    for (const p of matches) {
+      const row = document.createElement("div");
+      row.className = "card";
+      row.style.cursor = "default";
+      row.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <span>${escapeHTML(p.full_name)}</span>
+          <div style="display:flex; gap:8px;">
+            <input type="text" placeholder="Role title" id="newrole_${p.id}" style="width:160px;">
+            <button class="btn btn-primary" data-add="${p.id}">Make admin</button>
+          </div>
+        </div>
+      `;
+      results.appendChild(row);
+    }
+    results.querySelectorAll("button[data-add]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.add;
+        const title = $(`#newrole_${id}`).value.trim() || "Admin";
+        await supabase.from("profiles").update({ is_admin: true }).eq("id", id);
+        await supabase.from("office_bearers").insert({ profile_id: id, role_title: title, term_start: new Date().toISOString().slice(0, 10), display_order: 0 });
+        input.value = "";
+        results.innerHTML = "";
+        await loadCommittee();
+        await loadDirectory();
+      });
     });
   });
 }
