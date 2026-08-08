@@ -321,8 +321,12 @@ function openEditModal() {
           <h3 style="font-size:14px; margin-bottom:10px;">Change password</h3>
           <form id="passwordForm">
             <div class="row-2">
-              <div class="field"><label>New password / PIN</label><input id="pw_new" type="password" minlength="6" required></div>
-              <div class="field"><label>Confirm</label><input id="pw_confirm" type="password" minlength="6" required></div>
+              <div class="field"><label>New password / PIN</label>
+                <div class="pw-wrap"><input id="pw_new" type="password" minlength="6" required><button type="button" class="pw-toggle" data-for="pw_new">Show</button></div>
+              </div>
+              <div class="field"><label>Confirm</label>
+                <div class="pw-wrap"><input id="pw_confirm" type="password" minlength="6" required><button type="button" class="pw-toggle" data-for="pw_confirm">Show</button></div>
+              </div>
             </div>
             <div id="pwMsg" class="auth-msg hidden"></div>
             <button type="submit" class="btn">Update password</button>
@@ -424,9 +428,17 @@ async function loadAnnouncements() {
   const { data } = await supabase.from("announcements").select("*").order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(8);
   const bar = $("#announceBar");
   const wrap = $("#announceItems");
+  const dup = $("#announceItemsDup");
   if (!data || data.length === 0) { bar.classList.add("hidden"); return; }
   bar.classList.remove("hidden");
-  wrap.innerHTML = data.map(a => `<span class="announce-pill"><strong>${escapeHTML(a.title)}</strong> — ${escapeHTML(a.body)}</span>`).join("");
+  const html = data.map(a => `<span class="announce-pill"><strong>${escapeHTML(a.title)}</strong> — ${escapeHTML(a.body)}</span>`).join("");
+  wrap.innerHTML = html;
+  if (dup) dup.innerHTML = html;
+  const track = $("#announceTrack");
+  if (track) {
+    const seconds = Math.max(18, data.length * 8);
+    track.style.animationDuration = seconds + "s";
+  }
 }
 
 // ---------- EVENTS ----------
@@ -645,6 +657,18 @@ function setupCommitteeSearch() {
     });
   });
 }
+
+// ---------- PASSWORD PEEK (delegated, works for any .pw-toggle button added later) ----------
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pw-toggle");
+  if (!btn) return;
+  const input = document.getElementById(btn.dataset.for);
+  if (!input) return;
+  const showing = input.type === "text";
+  input.type = showing ? "password" : "text";
+  btn.textContent = showing ? "Show" : "Hide";
+});
 
 // ---------- INIT ----------
 

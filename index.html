@@ -25,7 +25,10 @@
 </header>
 
 <div class="announce-bar hidden" id="announceBar">
-  <div class="container" id="announceItems"></div>
+  <div class="announce-track" id="announceTrack">
+    <div class="announce-items" id="announceItems"></div>
+    <div class="announce-items" id="announceItemsDup" aria-hidden="true"></div>
+  </div>
 </div>
 
 <!-- AUTH SCREEN -->
@@ -44,7 +47,7 @@
       </div>
       <div class="field">
         <label>Password / PIN</label>
-        <input id="loginPassword" type="password" required minlength="6">
+        <div class="pw-wrap"><input id="loginPassword" type="password" required minlength="6"><button type="button" class="pw-toggle" data-for="loginPassword">Show</button></div>
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%">Sign in</button>
     </form>
@@ -61,7 +64,7 @@
       </div>
       <div class="field">
         <label>Choose a password / PIN (min 6 characters)</label>
-        <input id="signupPassword" type="password" required minlength="6">
+        <div class="pw-wrap"><input id="signupPassword" type="password" required minlength="6"><button type="button" class="pw-toggle" data-for="signupPassword">Show</button></div>
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%">Create account</button>
       <p class="auth-hint">If your name is already in our records, we'll link this login to your existing profile automatically. Otherwise an admin will review your sign-up.</p>

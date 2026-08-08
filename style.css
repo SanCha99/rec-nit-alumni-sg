@@ -162,11 +162,20 @@ header.topbar {
   background: var(--accent-bg);
   border-bottom: 1px solid var(--border);
   padding: 10px 0;
+  overflow: hidden;
 }
-.announce-bar .container {
+.announce-track {
+  display: flex;
+  width: max-content;
+  animation: announce-marquee 30s linear infinite;
+}
+.announce-track:hover { animation-play-state: paused; }
+.announce-items {
   display: flex;
   gap: 10px;
-  overflow-x: auto;
+  padding-right: 10px;
+  flex-shrink: 0;
+  padding-left: 20px;
 }
 .announce-pill {
   white-space: nowrap;
@@ -177,6 +186,28 @@ header.topbar {
   padding: 6px 14px;
 }
 .announce-pill strong { color: var(--accent-dark); }
+@keyframes announce-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Password peek */
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 52px; }
+.pw-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  padding: 6px 8px;
+}
+.pw-toggle:hover { text-decoration: underline; }
 
 /* Toolbar */
 .toolbar {
