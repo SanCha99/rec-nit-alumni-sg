@@ -304,8 +304,9 @@ function openEditModal() {
         <form id="editForm">
           <div class="field">
             <label>Photo</label>
-            ${avatarHTML(p, "avatar-lg")}
+            <div id="avatarPreview">${avatarHTML(p, "avatar-lg")}</div>
             <input type="file" id="photoInput" accept="image/*">
+            ${p.photo_url ? '<button type="button" class="btn btn-ghost" id="removePhotoBtn" style="margin-top:6px;">Remove photo</button>' : ""}
           </div>
           <div class="field"><label>Full name</label><input id="f_full_name" value="${escapeHTML(p.full_name || "")}" required></div>
           <div class="row-2">
@@ -351,6 +352,15 @@ function openEditModal() {
   $("#backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") closeModal(); });
   $("#editForm").addEventListener("submit", saveMyProfile);
   $("#passwordForm").addEventListener("submit", changePassword);
+
+  const removeBtn = $("#removePhotoBtn");
+  if (removeBtn) {
+    removeBtn.addEventListener("click", () => {
+      $("#editForm").dataset.removePhoto = "1";
+      $("#avatarPreview").innerHTML = avatarHTML({ ...p, photo_url: null }, "avatar-lg");
+      removeBtn.remove();
+    });
+  }
 }
 
 async function changePassword(e) {
@@ -403,6 +413,7 @@ async function saveMyProfile(e) {
   state.session = freshSession;
 
   let photo_url = state.myProfile?.photo_url || null;
+  if (e.target.dataset.removePhoto === "1") photo_url = null;
   const file = $("#photoInput").files[0];
   if (file) {
     const path = `${state.session.user.id}/${Date.now()}-${file.name}`;
@@ -559,7 +570,7 @@ async function loadEvents() {
       <p class="card-meta">${ev.event_date || ""}</p>
       ${ev.description ? `<p class="card-employer">${escapeHTML(ev.description)}</p>` : ""}
       <div class="photo-grid" style="margin-top:10px;">
-        ${(photos || []).map(ph => `<img src="${ph.photo_url}" alt="">`).join("")}
+        ${(photos || []).map(ph => `<img src="${escapeHTML(ph.photo_url)}" alt="" data-full="${escapeHTML(ph.photo_url)}">`).join("")}
       </div>
       <div style="margin-top:10px;">
         <input type="file" accept="image/*" id="evphoto_${ev.id}">
@@ -568,7 +579,23 @@ async function loadEvents() {
     `;
     container.appendChild(div);
     div.querySelector(`#evupload_${ev.id}`).addEventListener("click", () => uploadEventPhoto(ev.id));
+    div.querySelectorAll(".photo-grid img").forEach(img => {
+      img.addEventListener("click", () => openPhotoLightbox(img.dataset.full));
+    });
   }
+}
+
+function openPhotoLightbox(url) {
+  $("#modalRoot").innerHTML = `
+    <div class="modal-backdrop" id="backdrop">
+      <div class="lightbox">
+        <button class="btn btn-ghost modal-close" id="closeModal">Close</button>
+        <img src="${escapeHTML(url)}" alt="">
+      </div>
+    </div>
+  `;
+  $("#closeModal").addEventListener("click", closeModal);
+  $("#backdrop").addEventListener("click", (e) => { if (e.target.id === "backdrop") closeModal(); });
 }
 
 async function uploadEventPhoto(eventId) {

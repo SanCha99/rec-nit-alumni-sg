@@ -425,7 +425,40 @@ header.topbar {
   object-fit: cover;
   border-radius: 8px;
   border: 1px solid var(--border);
+  cursor: pointer;
+  transition: opacity 0.15s;
 }
+.photo-grid img:hover { opacity: 0.85; }
+
+.lightbox {
+  max-width: 90vw;
+  max-height: 90vh;
+}
+.lightbox img {
+  display: block;
+  max-width: 90vw;
+  max-height: 78vh;
+  border-radius: 10px;
+  margin-top: 8px;
+}
+
+/* Collapsible admin panel sections */
+details.card { cursor: default; }
+details.card summary {
+  cursor: pointer;
+  list-style: none;
+}
+details.card summary::-webkit-details-marker { display: none; }
+details.card summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 12px;
+  margin-right: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+details.card[open] summary::before { transform: rotate(90deg); }
 
 .avatar-lg {
   width: 84px;

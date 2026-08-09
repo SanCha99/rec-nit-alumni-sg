@@ -110,28 +110,28 @@
     <div class="section hidden" id="adminPanel">
       <h3>Committee tools</h3>
 
-      <div class="card" style="cursor:default; margin-bottom:14px;">
-        <p class="card-name">Manage committee</p>
+      <details class="card" open style="margin-bottom:14px;">
+        <summary class="card-name">Manage committee</summary>
         <div id="committeeCurrentList" style="margin-top:10px;"></div>
         <div class="field" style="margin-top:14px;">
           <label>Add an admin — search alumni by name</label>
           <input type="text" id="committeeSearch" placeholder="Start typing a name...">
         </div>
         <div id="committeeSearchResults"></div>
-      </div>
+      </details>
 
-      <div class="card" style="cursor:default; margin-bottom:14px;">
-        <p class="card-name">Post an announcement</p>
+      <details class="card" open style="margin-bottom:14px;">
+        <summary class="card-name">Post an announcement</summary>
         <form id="postAnnouncementForm" style="margin-top:10px;">
           <div class="field"><input id="annTitle" placeholder="Title" required></div>
           <div class="field"><textarea id="annBody" rows="2" placeholder="Message" required></textarea></div>
           <button class="btn btn-primary" type="submit">Post</button>
         </form>
         <div id="announcementsManageList" style="margin-top:14px;"></div>
-      </div>
+      </details>
 
-      <div class="card" style="cursor:default; margin-bottom:14px;">
-        <p class="card-name">Add an event</p>
+      <details class="card" open style="margin-bottom:14px;">
+        <summary class="card-name">Add an event</summary>
         <form id="postEventForm" style="margin-top:10px;">
           <div class="row-2">
             <div class="field"><input id="evTitle" placeholder="Event title" required></div>
@@ -140,12 +140,12 @@
           <div class="field"><textarea id="evDesc" rows="2" placeholder="Description"></textarea></div>
           <button class="btn btn-primary" type="submit">Add event</button>
         </form>
-      </div>
+      </details>
 
-      <div>
-        <p class="card-name" style="margin-bottom:10px;">Pending sign-ups</p>
-        <div id="pendingList"></div>
-      </div>
+      <details class="card" open>
+        <summary class="card-name">Pending sign-ups</summary>
+        <div id="pendingList" style="margin-top:10px;"></div>
+      </details>
     </div>
 
   </div>
