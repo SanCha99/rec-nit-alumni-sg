@@ -447,18 +447,27 @@ details.card { cursor: default; }
 details.card summary {
   cursor: pointer;
   list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 details.card summary::-webkit-details-marker { display: none; }
-details.card summary::before {
-  content: "▸";
-  display: inline-block;
-  width: 12px;
-  margin-right: 6px;
-  font-size: 11px;
-  color: var(--text-muted);
-  transition: transform 0.15s;
+details.card summary::after {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent-dark);
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-left: 10px;
 }
-details.card[open] summary::before { transform: rotate(90deg); }
+details.card[open] summary::after { content: "\2212"; }
 
 .avatar-lg {
   width: 84px;
