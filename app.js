@@ -390,13 +390,33 @@ async function saveMyProfile(e) {
   const btn = e.target.querySelector("button[type=submit]");
   btn.disabled = true;
 
+  // Guard against a stale/expired session before writing anything — getSession()
+  // auto-refreshes if possible; if it can't, bail out with a clear message
+  // instead of letting a write silently fail with a confusing RLS error.
+  const { data: { session: freshSession } } = await supabase.auth.getSession();
+  if (!freshSession) {
+    msg.textContent = "Your session has expired. Please sign out and sign in again, then retry.";
+    msg.className = "auth-msg error";
+    btn.disabled = false;
+    return;
+  }
+  state.session = freshSession;
+
   let photo_url = state.myProfile?.photo_url || null;
   const file = $("#photoInput").files[0];
   if (file) {
     const path = `${state.session.user.id}/${Date.now()}-${file.name}`;
-    const { error: upErr } = await supabase.storage.from("profile-photos").upload(path, file, { upsert: true });
+    let { error: upErr } = await supabase.storage.from("profile-photos").upload(path, file, { upsert: true });
+    if (upErr && /row-level security|jwt/i.test(upErr.message || "")) {
+      // Token looked valid but the server disagreed — force a hard refresh and retry once.
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed?.session) {
+        state.session = refreshed.session;
+        ({ error: upErr } = await supabase.storage.from("profile-photos").upload(path, file, { upsert: true }));
+      }
+    }
     if (upErr) {
-      msg.textContent = "Photo upload failed: " + upErr.message;
+      msg.textContent = "Photo upload failed: " + upErr.message + ". Try signing out and back in, then upload again.";
       msg.className = "auth-msg error";
       btn.disabled = false;
       return;
